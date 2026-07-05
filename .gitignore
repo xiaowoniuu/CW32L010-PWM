@@ -1,0 +1,14 @@
+# Keil 编译产物
+Objects/
+Listings/
+
+# Keil 用户配置（每个人不同）
+*.uvguix.*
+*.uvoptx
+
+# IDE 工具
+.workbuddy/
+
+# 临时文件
+*.bak
+*.tmp
