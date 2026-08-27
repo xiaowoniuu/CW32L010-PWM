@@ -1,0 +1,17 @@
+; *************************************************************
+; *** Scatter-Loading Description File (custom) ***
+; *** 预留最后一页 0xFDC0~0xFFFF (Page127) 用于掉电保存设定值 ***
+; *************************************************************
+
+LR_IROM1 0x00000000 0x0000FDC0  {    ; load region, 63KB (pages 0~126)，Page127 整页留给掉电保存
+  ER_IROM1 0x00000000 0x0000FDC0  {  ; code region 0x00000000 ~ 0x0000FDBF
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+   .ANY (+XO)
+  }
+  RW_IRAM1 0x20000000 0x00001000  {  ; RW data + RAM 执行函数（Flash IAP 必须放 RAM 执行）
+   *(.ramfunc)        ; 掉电保存的 Flash 写函数放 RAM，避免擦写时自身在 Flash 取指死机
+   .ANY (+RW +ZI)
+  }
+}

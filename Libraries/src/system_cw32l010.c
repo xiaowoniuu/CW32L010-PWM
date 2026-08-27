@@ -25,11 +25,11 @@
  ** System Clock Frequency (Core Clock) Variable according CMSIS
  ******************************************************************************/
 
-uint32_t SystemCoreClock = 4000000;
+uint32_t SystemCoreClock = 48000000;
 
 void SystemCoreClockUpdate(void) // Update SystemCoreClock variable
 {
-    SystemCoreClock = 4000000;
+    SystemCoreClock = 48000000;
 }
 
 /**

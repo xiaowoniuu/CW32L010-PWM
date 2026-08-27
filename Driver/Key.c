@@ -1,25 +1,25 @@
 #include "key.h"
-#include <stddef.h>  // ¶¨Òå NULL ºê
-#include "cw32l010_gpio.h"  // CW32L010 GPIO Í·ÎÄ¼ş
-// È«¾Ö°´¼üÊı×é
+#include <stddef.h>  // å®šä¹‰ NULL å®
+#include "cw32l010_gpio.h"  // CW32L010 GPIO å¤´æ–‡ä»¶
+// å…¨å±€æŒ‰é”®æ•°ç»„
 static Key_TypeDef s_keys[KEY_NUM];
 
-// °´¼ü×´Ì¬¶¨Òå
+// æŒ‰é”®çŠ¶æ€å®šä¹‰
 typedef enum {
-    STATE_IDLE = 0,           // S0: ¿ÕÏĞ×´Ì¬
-    STATE_PRESSED,            // S1: °´¼üÒÑ°´ÏÂ
-    STATE_RELEASED,           // S2: °´¼üÒÑËÉ¿ª
-    STATE_DOUBLE,             // S3: °´¼üÒÑË«»÷
-    STATE_LONG_PRESS          // S4: °´¼üÒÑ³¤°´
+    STATE_IDLE = 0,           // S0: ç©ºé—²çŠ¶æ€
+    STATE_PRESSED,            // S1: æŒ‰é”®å·²æŒ‰ä¸‹
+    STATE_RELEASED,           // S2: æŒ‰é”®å·²æ¾å¼€
+    STATE_DOUBLE,             // S3: æŒ‰é”®å·²åŒå‡»
+    STATE_LONG_PRESS          // S4: æŒ‰é”®å·²é•¿æŒ‰
 } Key_State;
 
 /**
- * @brief °´¼üÄ£¿é³õÊ¼»¯
+ * @brief æŒ‰é”®æ¨¡å—åˆå§‹åŒ–
  * 
- * @param key_ids ĞèÒª³õÊ¼»¯µÄ°´¼üIDÊı×é
- * @param read_funcs ¶ÔÓ¦µÄ¶ÁÈ¡º¯ÊıÊı×é
- * @param active_levels ¶ÔÓ¦µÄÓĞĞ§µçÆ½Êı×é
- * @param num °´¼üÊıÁ¿
+ * @param key_ids éœ€è¦åˆå§‹åŒ–çš„æŒ‰é”®IDæ•°ç»„
+ * @param read_funcs å¯¹åº”çš„è¯»å–å‡½æ•°æ•°ç»„
+ * @param active_levels å¯¹åº”çš„æœ‰æ•ˆç”µå¹³æ•°ç»„
+ * @param num æŒ‰é”®æ•°é‡
  */
 void Key_Init(void) {
     for (uint8_t i = 0; i < KEY_NUM; i++) {
@@ -29,28 +29,28 @@ void Key_Init(void) {
         s_keys[i].double_timer = 0;
         s_keys[i].repeat_timer = 0;
         
-        // Ä¬ÈÏ²ÎÊı£¨10msÉ¨ÃèÖÜÆÚ£©
+        // é»˜è®¤å‚æ•°ï¼ˆ10msæ‰«æå‘¨æœŸï¼‰
         s_keys[i].long_press_time = LONG_PRESS_MS / KEY_SCAN_PERIOD;
         s_keys[i].double_click_time = DOUBLE_CLICK_MS / KEY_SCAN_PERIOD;
         s_keys[i].repeat_time = REPEAT_TIME_MS / KEY_SCAN_PERIOD;
 
-        // N´Î°´¼ü£ºÄ¬ÈÏ½ûÓÃ£¨0=±£³ÖÔ­Ë«»÷ĞĞÎª£©
+        // Næ¬¡æŒ‰é”®ï¼šé»˜è®¤ç¦ç”¨ï¼ˆ0=ä¿æŒåŸåŒå‡»è¡Œä¸ºï¼‰
         s_keys[i].multi_click_thr = 0;
         s_keys[i].multi_click_cnt = 0;
         s_keys[i].multi_click_time = MULTI_CLICK_MS / KEY_SCAN_PERIOD;
 
-        // ×¢Òâ£ºÕâÀïĞèÒªÄã¸ù¾İÊµ¼ÊÓ²¼şÅäÖÃ¶ÁÈ¡º¯ÊıºÍÓĞĞ§µçÆ½
-        // Ê¾Àı£ºs_keys[i].read_pin = &Read_Key1_GPIO;
-        // s_keys[i].active_level = 0; // µÍµçÆ½ÓĞĞ§
+        // æ³¨æ„ï¼šè¿™é‡Œéœ€è¦ä½ æ ¹æ®å®é™…ç¡¬ä»¶é…ç½®è¯»å–å‡½æ•°å’Œæœ‰æ•ˆç”µå¹³
+        // ç¤ºä¾‹ï¼šs_keys[i].read_pin = &Read_Key1_GPIO;
+        // s_keys[i].active_level = 0; // ä½ç”µå¹³æœ‰æ•ˆ
     }
 }
 
 /**
- * @brief ÉèÖÃµ¥¸ö°´¼üµÄIO¶ÁÈ¡º¯Êı
+ * @brief è®¾ç½®å•ä¸ªæŒ‰é”®çš„IOè¯»å–å‡½æ•°
  * 
- * @param key_id °´¼üID (0 ~ KEY_NUM-1)
- * @param read_func ¶ÁÈ¡IOµÄº¯ÊıÖ¸Õë
- * @param active_level ÓĞĞ§µçÆ½
+ * @param key_id æŒ‰é”®ID (0 ~ KEY_NUM-1)
+ * @param read_func è¯»å–IOçš„å‡½æ•°æŒ‡é’ˆ
+ * @param active_level æœ‰æ•ˆç”µå¹³
  */
 void Key_Config(uint8_t key_id, uint8_t (*read_func)(void), uint8_t active_level) {
     if (key_id >= KEY_NUM) return;
@@ -60,12 +60,12 @@ void Key_Config(uint8_t key_id, uint8_t (*read_func)(void), uint8_t active_level
 }
 
 /**
- * @brief ÉèÖÃ°´¼üÊ±¼ä²ÎÊı
+ * @brief è®¾ç½®æŒ‰é”®æ—¶é—´å‚æ•°
  * 
- * @param key_id °´¼üID
- * @param long_ms ³¤°´Ê±¼ä(ms)
- * @param double_ms Ë«»÷¼ä¸ô(ms)
- * @param repeat_ms ÖØ¸´´¥·¢¼ä¸ô(ms)
+ * @param key_id æŒ‰é”®ID
+ * @param long_ms é•¿æŒ‰æ—¶é—´(ms)
+ * @param double_ms åŒå‡»é—´éš”(ms)
+ * @param repeat_ms é‡å¤è§¦å‘é—´éš”(ms)
  */
 void Key_SetTime(uint8_t key_id, uint16_t long_ms, uint16_t double_ms, uint16_t repeat_ms) {
     if (key_id >= KEY_NUM) return;
@@ -76,15 +76,15 @@ void Key_SetTime(uint8_t key_id, uint16_t long_ms, uint16_t double_ms, uint16_t 
 }
 
 /**
- * @brief ÉèÖÃN´Î°´¼ü²ÎÊı£¨·º»¯Ë«»÷£©
+ * @brief è®¾ç½®Næ¬¡æŒ‰é”®å‚æ•°ï¼ˆæ³›åŒ–åŒå‡»ï¼‰
  * 
- * @param key_id °´¼üID
- * @param thr ãĞÖµ£º2=Ë«»÷, 7=ÆßÁ¬»÷...£¨0=½ûÓÃ£¬»Ö¸´Ô­Ë«»÷ĞĞÎª£©
- * @param timeout_ms Á¬»÷¼ä¸ô³¬Ê±(ms)£¬³¬¹ı´ËÊ±¼äÃ»°´Âú thr ´ÎÔò·ÅÆú
+ * @param key_id æŒ‰é”®ID
+ * @param thr é˜ˆå€¼ï¼š2=åŒå‡», 7=ä¸ƒè¿å‡»...ï¼ˆ0=ç¦ç”¨ï¼Œæ¢å¤åŸåŒå‡»è¡Œä¸ºï¼‰
+ * @param timeout_ms è¿å‡»é—´éš”è¶…æ—¶(ms)ï¼Œè¶…è¿‡æ­¤æ—¶é—´æ²¡æŒ‰æ»¡ thr æ¬¡åˆ™æ”¾å¼ƒ
  * 
- * @note thr=2 Ê±ÈÔ²úÉú KEY_EVENT_DOUBLE ÊÂ¼ş£¨Ïòºó¼æÈİ£©
- *       thr>=3 Ê±²úÉú KEY_EVENT_MULTI ÊÂ¼ş
- *       Î´ÅäÖÃÊ±(Ä¬ÈÏ)±£ÁôÔ­ÓĞµÄË«»÷¼ì²âÂß¼­²»±ä
+ * @note thr=2 æ—¶ä»äº§ç”Ÿ KEY_EVENT_DOUBLE äº‹ä»¶ï¼ˆå‘åå…¼å®¹ï¼‰
+ *       thr>=3 æ—¶äº§ç”Ÿ KEY_EVENT_MULTI äº‹ä»¶
+ *       æœªé…ç½®æ—¶(é»˜è®¤)ä¿ç•™åŸæœ‰çš„åŒå‡»æ£€æµ‹é€»è¾‘ä¸å˜
  */
 void Key_SetMultiClick(uint8_t key_id, uint8_t thr, uint16_t timeout_ms)
 {
@@ -96,8 +96,8 @@ void Key_SetMultiClick(uint8_t key_id, uint8_t thr, uint16_t timeout_ms)
 }
 
 /**
- * @brief »ñÈ¡°´¼üµÄ N ´ÎãĞÖµ
- * @return thr£¨0=Î´ÆôÓÃN´ÎÄ£Ê½£©
+ * @brief è·å–æŒ‰é”®çš„ N æ¬¡é˜ˆå€¼
+ * @return thrï¼ˆ0=æœªå¯ç”¨Næ¬¡æ¨¡å¼ï¼‰
  */
 uint8_t Key_GetMultiClickThr(uint8_t key_id)
 {
@@ -106,26 +106,37 @@ uint8_t Key_GetMultiClickThr(uint8_t key_id)
 }
 
 /**
- * @brief »ñÈ¡°´¼üµçÆ½£¨´øÏû¶¶£©
+ * @brief è·å–æŒ‰é”®ç”µå¹³ï¼ˆå¸¦æ¶ˆæŠ–ï¼‰
  * 
- * @param key °´¼üÖ¸Õë
- * @return uint8_t ÎÈ¶¨ºóµÄ°´¼ü×´Ì¬
+ * @param key æŒ‰é”®æŒ‡é’ˆ
+ * @return uint8_t ç¨³å®šåçš„æŒ‰é”®çŠ¶æ€
  */
 static uint8_t Key_GetStableState(Key_TypeDef *key) {
     static uint8_t key_buf[KEY_NUM] = {0};
     static uint8_t key_counts[KEY_NUM] = {0};
+    static uint8_t s_seeded[KEY_NUM] = {0}; // æ¯é”®é¦–æ¬¡é‡‡æ ·æ ‡è®°
     
-    if (key->read_pin == NULL) return !key->active_level; // Ä¬ÈÏÊÍ·Å
+    if (key->read_pin == NULL) return !key->active_level; // é»˜è®¤é‡Šæ”¾
     
-    // ¼òµ¥µÄÈí¼şÏû¶¶
+    // ç®€å•çš„è½¯ä»¶æ¶ˆæŠ–
     uint8_t current = key->read_pin();
-    uint8_t key_id = key - s_keys; // ¼ÆËã°´¼üID
+    uint8_t key_id = key - s_keys; // è®¡ç®—æŒ‰é”®ID
+    
+    /* é¦–æ¬¡é‡‡æ ·ç›´æ¥ä»¥å½“å‰çœŸå®ç”µå¹³ä¸ºç¨³å®šåŸºå‡†ï¼Œé¿å… key_buf ä¸Šç”µé»˜è®¤å€¼(0)
+     * è¢«è¯¯åˆ¤ä¸ºä¸€æ¬¡"æŒ‰ä¸‹â†’é‡Šæ”¾"è€Œäº§ç”Ÿä¼ªå•å‡»ï¼ˆä½ç”µå¹³æœ‰æ•ˆé”®å°¤ä¸ºæ˜æ˜¾ï¼Œ
+     * ä¼šå¯¼è‡´å¼€æœºè¯¯å…¥è®¾ç½®é¡µï¼‰ */
+    if (!s_seeded[key_id]) {
+        key_buf[key_id] = current;
+        key_counts[key_id] = 0;
+        s_seeded[key_id] = 1;
+        return current;
+    }
     
     if (current == key_buf[key_id]) {
         key_counts[key_id] = 0;
     } else {
         key_counts[key_id]++;
-        if (key_counts[key_id] >= 2) { // Á¬Ğø2´ÎÏàÍ¬ÈÏÎªÎÈ¶¨
+        if (key_counts[key_id] >= 2) { // è¿ç»­2æ¬¡ç›¸åŒè®¤ä¸ºç¨³å®š
             key_buf[key_id] = current;
             key_counts[key_id] = 0;
         }
@@ -135,29 +146,29 @@ static uint8_t Key_GetStableState(Key_TypeDef *key) {
 }
 
 /**
- * @brief µ¥¸ö°´¼ü×´Ì¬»ú´¦Àí
+ * @brief å•ä¸ªæŒ‰é”®çŠ¶æ€æœºå¤„ç†
  * 
- * @param key °´¼üÖ¸Õë
+ * @param key æŒ‰é”®æŒ‡é’ˆ
  */
 static void Key_StateMachine(Key_TypeDef *key) {
     uint8_t key_level = Key_GetStableState(key);
     uint8_t is_pressed = (key_level == key->active_level);
     
     switch (key->state) {
-        case STATE_IDLE: // S0: ¿ÕÏĞ×´Ì¬
-            if (is_pressed) { // °´¼ü°´ÏÂ
+        case STATE_IDLE: // S0: ç©ºé—²çŠ¶æ€
+            if (is_pressed) { // æŒ‰é”®æŒ‰ä¸‹
                 key->state = STATE_PRESSED;
-                key->long_timer = key->long_press_time; // Æô¶¯³¤°´¼ÆÊ±
+                key->long_timer = key->long_press_time; // å¯åŠ¨é•¿æŒ‰è®¡æ—¶
             }
             break;
             
-        case STATE_PRESSED: // S1: °´¼üÒÑ°´ÏÂ
-            if (!is_pressed) { // °´¼üËÉ¿ª
+        case STATE_PRESSED: // S1: æŒ‰é”®å·²æŒ‰ä¸‹
+            if (!is_pressed) { // æŒ‰é”®æ¾å¼€
                 if (key->multi_click_thr > 0) {
-                    // ¡ï N´ÎÄ£Ê½£ºÃ¿´ÎÊÍ·Å¼ÆÒ»´ÎÊı
+                    // â˜… Næ¬¡æ¨¡å¼ï¼šæ¯æ¬¡é‡Šæ”¾è®¡ä¸€æ¬¡æ•°
                     key->multi_click_cnt++;
 
-                    // ´ïµ½ÍêÕûãĞÖµ ¡ú MULTI£¨»ò thr=2 Ê±µÄ DOUBLE£©£¬Á¢¼´´¥·¢
+                    // è¾¾åˆ°å®Œæ•´é˜ˆå€¼ â†’ MULTIï¼ˆæˆ– thr=2 æ—¶çš„ DOUBLEï¼‰ï¼Œç«‹å³è§¦å‘
                     if (key->multi_click_cnt >= key->multi_click_thr) {
                         if (key->multi_click_thr == 2)
                             key->event |= KEY_EVENT_DOUBLE;
@@ -167,40 +178,40 @@ static void Key_StateMachine(Key_TypeDef *key) {
                         key->state = STATE_DOUBLE;
                         break;
                     }
-                    // Ã»µ½ãĞÖµ ¡ú ²»´¥·¢ÈÎºÎÊÂ¼ş£¬ÄÍĞÄµÈ¼ÌĞø°´
+                    // æ²¡åˆ°é˜ˆå€¼ â†’ ä¸è§¦å‘ä»»ä½•äº‹ä»¶ï¼Œè€å¿ƒç­‰ç»§ç»­æŒ‰
                 }
                 key->state = STATE_RELEASED;
                 if (key->multi_click_thr > 0)
-                    key->double_timer = key->multi_click_time; // N´Î³¬Ê±
+                    key->double_timer = key->multi_click_time; // Næ¬¡è¶…æ—¶
                 else
-                    key->double_timer = key->double_click_time; // Ô­Ë«»÷³¬Ê±
+                    key->double_timer = key->double_click_time; // åŸåŒå‡»è¶…æ—¶
             } 
-            else if (key->long_timer > 0) { // µÈ´ı³¤°´Ê±¼ä
+            else if (key->long_timer > 0) { // ç­‰å¾…é•¿æŒ‰æ—¶é—´
                 key->long_timer--;
-                if (key->long_timer == 0) { // ³¤°´Ê±¼äµ½
-                    key->event |= KEY_EVENT_LONG; // ´¥·¢³¤°´ÊÂ¼ş
+                if (key->long_timer == 0) { // é•¿æŒ‰æ—¶é—´åˆ°
+                    key->event |= KEY_EVENT_LONG; // è§¦å‘é•¿æŒ‰äº‹ä»¶
                     key->state = STATE_LONG_PRESS;
-                    key->repeat_timer = key->repeat_time; // Æô¶¯ÖØ¸´¼ÆÊ±
+                    key->repeat_timer = key->repeat_time; // å¯åŠ¨é‡å¤è®¡æ—¶
                 }
             }
             break;
 
-        case STATE_RELEASED: // S2: °´¼üÒÑËÉ¿ª
-            if (is_pressed) { // ÔÙ´Î°´ÏÂ
+        case STATE_RELEASED: // S2: æŒ‰é”®å·²æ¾å¼€
+            if (is_pressed) { // å†æ¬¡æŒ‰ä¸‹
                 if (key->multi_click_thr > 0) {
-                    // ¡ï N´ÎÄ£Ê½£º»ØPRESSEDµÈÏÂÒ»´ÎÊÍ·Å£¬ÕâÀï²»¼ÆÊı£¨ÒÑÔÚPRESSEDµÄÊÍ·Å·ÖÖ§¼Æ£©
+                    // â˜… Næ¬¡æ¨¡å¼ï¼šå›PRESSEDç­‰ä¸‹ä¸€æ¬¡é‡Šæ”¾ï¼Œè¿™é‡Œä¸è®¡æ•°ï¼ˆå·²åœ¨PRESSEDçš„é‡Šæ”¾åˆ†æ”¯è®¡ï¼‰
                     key->state = STATE_PRESSED;
                 } else {
-                    // Ô­Ë«»÷Ä£Ê½
+                    // åŸåŒå‡»æ¨¡å¼
                     key->event |= KEY_EVENT_DOUBLE;
                     key->state = STATE_DOUBLE;
                 }
             } 
-            else if (key->double_timer > 0) { // µÈ´ıÁ¬»÷/Ë«»÷³¬Ê±
+            else if (key->double_timer > 0) { // ç­‰å¾…è¿å‡»/åŒå‡»è¶…æ—¶
                 key->double_timer--;
                 if (key->double_timer == 0) {
                     if (key->multi_click_thr > 0) {
-                        // N´Î³¬Ê±£º1´Î=CLICK, 2´Î=DOUBLE, 3~thr-1´Î=ºöÂÔ
+                        // Næ¬¡è¶…æ—¶ï¼š1æ¬¡=CLICK, 2æ¬¡=DOUBLE, 3~thr-1æ¬¡=å¿½ç•¥
                         if (key->multi_click_cnt == 1)
                             key->event |= KEY_EVENT_CLICK;
                         else if (key->multi_click_cnt == 2)
@@ -214,21 +225,21 @@ static void Key_StateMachine(Key_TypeDef *key) {
             }
             break;
             
-        case STATE_DOUBLE: // S3: °´¼üÒÑË«»÷
-            if (!is_pressed) { // µÈ´ıËÉ¿ª
+        case STATE_DOUBLE: // S3: æŒ‰é”®å·²åŒå‡»
+            if (!is_pressed) { // ç­‰å¾…æ¾å¼€
                 key->state = STATE_IDLE;
             }
             break;
             
-        case STATE_LONG_PRESS: // S4: °´¼üÒÑ³¤°´
-            if (!is_pressed) { // ËÉ¿ª°´¼ü
+        case STATE_LONG_PRESS: // S4: æŒ‰é”®å·²é•¿æŒ‰
+            if (!is_pressed) { // æ¾å¼€æŒ‰é”®
                 key->state = STATE_IDLE;
-            } 
-            else if (key->repeat_timer > 0) { // ³¤°´ÖØ¸´´¥·¢
-                key->repeat_timer--;
-                if (key->repeat_timer == 0) {
-                    key->event |= KEY_EVENT_REPEAT; // ´¥·¢ÖØ¸´ÊÂ¼ş
-                    key->repeat_timer = key->repeat_time; // ÖØÖÃÖØ¸´¼ÆÊ±
+            } else { // é•¿æŒ‰ä¿æŒæœŸé—´æŒç»­äº§ç”Ÿ REPEAT
+                if (key->repeat_timer > 0)
+                    key->repeat_timer--;
+                if (key->repeat_timer == 0) {          // è®¡æ—¶åˆ° â†’ è§¦å‘å¹¶é‡ç½®
+                    key->event |= KEY_EVENT_REPEAT;
+                    key->repeat_timer = key->repeat_time;
                 }
             }
             break;
@@ -240,8 +251,8 @@ static void Key_StateMachine(Key_TypeDef *key) {
 }
 
 /**
- * @brief °´¼üÉ¨ÃèÈÎÎñ£¨ĞèÒªÔÚ¶¨Ê±ÖĞ¶ÏÖĞµ÷ÓÃ£¬ÖÜÆÚ½¨Òé10ms£©
- * @note ±¾º¯ÊıÓ¦ÔÚ 10ms ¶¨Ê±ÖĞ¶ÏÖĞµ÷ÓÃ
+ * @brief æŒ‰é”®æ‰«æä»»åŠ¡ï¼ˆéœ€è¦åœ¨å®šæ—¶ä¸­æ–­ä¸­è°ƒç”¨ï¼Œå‘¨æœŸå»ºè®®10msï¼‰
+ * @note æœ¬å‡½æ•°åº”åœ¨ 10ms å®šæ—¶ä¸­æ–­ä¸­è°ƒç”¨
  */
 void Key_Scan_Task(void) {
     for (uint8_t i = 0; i < KEY_NUM; i++) {
@@ -255,10 +266,10 @@ void Key_Scan_Task(void) {
 //}
 
 /**
- * @brief »ñÈ¡°´¼üÊÂ¼ş
+ * @brief è·å–æŒ‰é”®äº‹ä»¶
  * 
- * @param key_id °´¼üID
- * @return uint8_t °´¼üÊÂ¼ş£¨KEY_EVENT_XXX£©
+ * @param key_id æŒ‰é”®ID
+ * @return uint8_t æŒ‰é”®äº‹ä»¶ï¼ˆKEY_EVENT_XXXï¼‰
  */
 uint8_t Key_GetEvent(uint8_t key_id) {
     if (key_id >= KEY_NUM) return KEY_EVENT_NONE;
@@ -266,9 +277,20 @@ uint8_t Key_GetEvent(uint8_t key_id) {
 }
 
 /**
- * @brief Çå³ı°´¼üÊÂ¼ş
+ * @brief æ³¨å…¥è™šæ‹ŸæŒ‰é”®äº‹ä»¶ï¼ˆä¾›çº¢å¤–è§£ç ç­‰æ¨¡å—ä½¿ç”¨ï¼‰
+ * @param key_id æŒ‰é”®ID
+ * @param ev è¦æ³¨å…¥çš„äº‹ä»¶ï¼ˆä½æˆ–ï¼‰
+ */
+void Key_InjectEvent(uint8_t key_id, uint8_t ev)
+{
+    if (key_id >= KEY_NUM) return;
+    s_keys[key_id].event |= ev;
+}
+
+/**
+ * @brief æ¸…é™¤æŒ‰é”®äº‹ä»¶
  * 
- * @param key_id °´¼üID
+ * @param key_id æŒ‰é”®ID
  */
 void Key_ClearEvent(uint8_t key_id) {
     if (key_id >= KEY_NUM) return;
@@ -276,11 +298,11 @@ void Key_ClearEvent(uint8_t key_id) {
 }
 
 /**
- * @brief ¼ì²éÊÇ·ñÓĞÌØ¶¨ÊÂ¼ş
+ * @brief æ£€æŸ¥æ˜¯å¦æœ‰ç‰¹å®šäº‹ä»¶
  * 
- * @param key_id °´¼üID
- * @param event Òª¼ì²éµÄÊÂ¼ş
- * @return uint8_t 1:ÓĞ¸ÃÊÂ¼ş 0:ÎŞ
+ * @param key_id æŒ‰é”®ID
+ * @param event è¦æ£€æŸ¥çš„äº‹ä»¶
+ * @return uint8_t 1:æœ‰è¯¥äº‹ä»¶ 0:æ— 
  */
 uint8_t Key_CheckEvent(uint8_t key_id, KEY_EVENT event) {
     if (key_id >= KEY_NUM) return 0;

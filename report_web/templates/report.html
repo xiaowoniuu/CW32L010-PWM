@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CW32L010 智能 PWM 电机控制器 · 技术报告</title>
+<!-- highlight.js 代码高亮 -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/c.min.js"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<!-- 侧边目录导航 -->
+<aside class="sidebar">
+  <div class="side-brand">
+    <span class="brand-dot"></span>
+    <span>技术报告</span>
+  </div>
+  <nav class="side-nav">
+    <a href="#sec1" class="nav-item"><span class="nav-num">01</span>项目概述</a>
+    <a href="#sec2" class="nav-item"><span class="nav-num">02</span>硬件设计</a>
+    <a href="#sec3" class="nav-item"><span class="nav-num">03</span>软件架构</a>
+    <a href="#sec4" class="nav-item"><span class="nav-num">04</span>核心模块详解</a>
+    <a href="#sec5" class="nav-item"><span class="nav-num">05</span>调试与优化</a>
+    <a href="#sec6" class="nav-item"><span class="nav-num">06</span>测试结果</a>
+    <a href="#sec7" class="nav-item"><span class="nav-num">07</span>总结与展望</a>
+  </nav>
+  <div class="side-footer">
+    <div class="mcu-chip">CW32L010</div>
+    <div class="chip-sub">Cortex-M0+ · 48MHz</div>
+  </div>
+</aside>
+
+<!-- 主内容区 -->
+<main class="content">
+
+  <!-- 封面区 -->
+  <header class="hero">
+    <div class="hero-badge">TECHNICAL REPORT</div>
+    <h1 class="hero-title">CW32L010 <span class="accent">智能 PWM</span> 电机控制器</h1>
+    <p class="hero-sub">从 PCB 设计到成品 · 软硬件全流程技术报告</p>
+    <div class="hero-tags">
+      <span class="tag">裸机调度</span>
+      <span class="tag">6 种 PWM 模式</span>
+      <span class="tag">PD 快充诱骗</span>
+      <span class="tag">红外学习</span>
+      <span class="tag">实时保护</span>
+    </div>
+  </header>
+
+  <!-- ================= 1. 项目概述 ================= -->
+  <section class="section" id="sec1">
+    <h2 class="sec-title"><span class="sec-num">01</span>项目概述</h2>
+
+    <h3 class="sub-title">1.1 项目背景</h3>
+    <p class="body-text">本项目的目标是基于国产低成本 MCU <b>CW32L010</b>（武汉芯源，Cortex-M0+ 内核，48MHz）设计并实现一台<b>多功能智能 PWM 电机控制器</b>。在单芯片、裸机（无 RTOS）的约束下，集成电机 PWM 调速、PD 快充诱骗可调电源、红外遥控与学习、实时电流/电压采样保护、LCD 图形界面、定时启停与缓启动/缓关断等完整功能，验证嵌入式软硬件协同设计的完整工程能力。</p>
+
+    <h3 class="sub-title">1.2 功能特性</h3>
+    <div class="table-wrap">
+    <table class="report-table">
+      <thead>
+        <tr><th>类别</th><th>功能</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>电机控制</td><td>20kHz PWM 调速</td><td>GTIM1 CH3 (PB04) 输出，占空比 0~100%</td></tr>
+        <tr><td>运行模式</td><td>6 种波形模式</td><td>FIXED / RAMP / UP / DOWN / UPDN / RND</td></tr>
+        <tr><td>可调电源</td><td>PD 快充诱骗</td><td>CH224A 经 I2C 诱骗 5/9/12/15/20V 及 PPS</td></tr>
+        <tr><td>交互</td><td>按键 + 红外</td><td>实体按键多击识别 + NEC 红外解码与学习</td></tr>
+        <tr><td>显示</td><td>128x64 LCD</td><td>ST7567 SPI 驱动，字符/汉字/图形</td></tr>
+        <tr><td>采样保护</td><td>电压/电流</td><td>ADC 双通道采样 + 过压/过流保护</td></tr>
+        <tr><td>安全</td><td>缓启动/缓关断</td><td>5 秒匀速软启动，避免电流冲击</td></tr>
+        <tr><td>定时</td><td>定时启停</td><td>小时/分钟/循环次数可设</td></tr>
+        <tr><td>存储</td><td>掉电保存</td><td>Flash 存储设定值与红外学习映射</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 class="sub-title">1.3 系统框图</h3>
+    <div class="diagram-box">
+      <pre class="diagram">
+USB快充头 ──▶ CH224A ──I2C──▶ PA05/PA06 ─┐
+LCD(ST7567) ──SPI──▶ PB00~PB03 ──────┤
+红外接收 ──▶ PB05(EXTI+BTIM1) ──────┤   CW32L010
+按键(6键) ──▶ GPIO ─────────────────┤  (M0+, 48MHz)
+电压采样 ──▶ PA03(ADC) ────────────┤   裸机调度
+电流采样 ──▶ PA04(ADC+INA199A1) ──┤
+                                       │
+电机 ◀── PWM ◀── PB04(GTIM1 CH3) ────┤
+电机电源 ◀── PA02 PMOS ◀──────────────┘</pre>
+    </div>
+  </section>
+
+  <!-- ================= 2. 硬件设计 ================= -->
+  <section class="section" id="sec2">
+    <h2 class="sec-title"><span class="sec-num">02</span>硬件设计</h2>
+
+    <h3 class="sub-title">2.1 主控选型</h3>
+    <p class="body-text">采用 CW32L010：32 位 Cortex-M0+，最高 48MHz 主频，片上集成 ADC、SPI、I2C、通用定时器（GTIM/BTIM）、Flash 等，外设资源丰富且成本低廉，适合本项目的多外设综合应用。</p>
+
+    <h3 class="sub-title">2.2 电源与 PD 诱骗（CH224A）</h3>
+    <ul class="feature-list">
+      <li>通过 I2C1（PA05=SDA、PA06=SCL，开漏 + 内部上拉）控制 CH224A 芯片</li>
+      <li>固定档：寄存器 0x0A 写 0~4 对应 5/9/12/15/20V</li>
+      <li>PPS 连续：先写 0x53 目标电压（0.1V 步进），再写 0x0A=0x06 进入 PPS 模式，实现 3.3~25.5V 连续可调</li>
+      <li>由 PMOS（PA02 高电平导通）控制电机电源的通断</li>
+    </ul>
+
+    <h3 class="sub-title">2.3 PWM 输出级</h3>
+    <ul class="feature-list">
+      <li>GTIM1 CH3（PB04），48MHz 预分频 24 → 2MHz，周期 100 → 20kHz PWM</li>
+      <li>采用硬件 GTIM_OC_POLAR_INVERT 反相配置，配合软件 g_pwm_invert 实现高低电平有效两种极性映射</li>
+      <li>Set_PWM_Duty 将 0~1000 线性映射到 CCR，实现无级调速</li>
+    </ul>
+
+    <h3 class="sub-title">2.4 采样电路</h3>
+    <ul class="feature-list">
+      <li>电压通道：PA03（ADC IN3），100k/34.8k 分压，经换算还原实际电压</li>
+      <li>电流通道：PA04（ADC IN4），采样电阻 + INA199A1（50 倍增益）运放放大，CURR_V_PER_A = 1.25 V/A，满量程约 2.64A</li>
+      <li>电流支持开机零点校准与运行时温漂跟踪</li>
+    </ul>
+
+    <h3 class="sub-title">2.5 人机交互硬件</h3>
+    <ul class="feature-list">
+      <li>ST7567 LCD：128x64，硬件 SPI（PB00 SCK / PB03 MOSI），PB01 D/C、PB02 RST 软件控制，CS 硬件拉低</li>
+      <li>红外接收：PB05（EXTI 双边沿 + BTIM1 计时），VS1838B 输出反相，NEC 协议</li>
+      <li>按键：MODE / INC / DEC 等，低电平有效</li>
+    </ul>
+  </section>
+
+  <!-- ================= 3. 软件架构 ================= -->
+  <section class="section" id="sec3">
+    <h2 class="sec-title"><span class="sec-num">03</span>软件架构</h2>
+
+    <h3 class="sub-title">3.1 模块划分</h3>
+    <div class="table-wrap">
+    <table class="report-table">
+      <thead><tr><th>模块</th><th>文件</th><th>职责</th></tr></thead>
+      <tbody>
+        <tr><td>系统节拍</td><td>main.c</td><td>BTIM2 10ms 中断，ISR 调 OnTask/Key_Process</td></tr>
+        <tr><td>任务调度</td><td>kernel.c/h</td><td>裸机链表调度器</td></tr>
+        <tr><td>PWM 驱动</td><td>pwm.c/h</td><td>GTIM1 初始化 + 占空比设置</td></tr>
+        <tr><td>LCD 驱动</td><td>st7567.c/h</td><td>SPI 显示、图形/字符/汉字</td></tr>
+        <tr><td>按键驱动</td><td>Key.c/h</td><td>扫描、消抖、多击识别</td></tr>
+        <tr><td>红外解码</td><td>ir_remote.c/h</td><td>NEC 协议解码 + 学习映射</td></tr>
+        <tr><td>PD 诱骗</td><td>ch224a.c/h</td><td>I2C 控制 CH224A</td></tr>
+        <tr><td>ADC 采样</td><td>adc_sample.c/h</td><td>电压/电流采样 + 保护</td></tr>
+        <tr><td>板级业务</td><td>driver_board.c/h</td><td>页面、任务函数、模式算法</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 class="sub-title">3.2 系统节拍与调度</h3>
+    <p class="body-text">BTIM2 产生 10ms 硬节拍，在 ISR 中直接调用 Key_Process()（按键扫描）和 OnTask()（定时任务节拍），保证按键节拍精确、不受 LCD 阻塞影响。主循环 while(1) 只执行 RunTask()（执行到期任务，关中断保护链表）并 __WFI() 低功耗等待。</p>
+    <pre><code class="language-c">// main.c：BTIM2 10ms 系统节拍，在 ISR 中调用任务管理器
+static void BTIM2_Init(void)
+{
+    BTIM123_Clock_Enable();
+    /* 48MHz PCLK → 分频 4800 → 10kHz，周期 100 → 10ms */
+    BTIM_InitStruct.BTIM_Prescaler = 4800 - 1;   /* 48MHz/4800 = 10kHz */
+    BTIM_InitStruct.BTIM_Period    = 100 - 1;    /* 10kHz/100 = 100Hz → 10ms */
+    BTIM_TimeBaseInit(CW_BTIM2, &BTIM_InitStruct);
+    BTIM_ITConfig(CW_BTIM2, BTIM_IT_UPDATE, ENABLE);
+    NVIC_EnableIRQ(BTIM2_IRQn);
+    BTIM_Cmd(CW_BTIM2, ENABLE);
+}
+
+void BTIM2_IRQHandler(void)
+{
+    if (BTIM_GetITStatus(CW_BTIM2, BTIM_IT_UPDATE) == SET) {
+        BTIM_ClearITPendingBit(CW_BTIM2, BTIM_IT_UPDATE);
+        Key_Process();  /* 按键扫描+处理，保证 10ms 精确节拍 */
+        OnTask();       /* 任务管理器节拍 */
+    }
+}</code></pre>
+
+    <h3 class="sub-title">3.3 任务注册（节拍单位 = 10ms）</h3>
+    <pre><code class="language-c">// main.c：注册各功能任务
+CreateTask(3,  Task_LCD_Update,   5);    // 50ms  屏幕刷新
+CreateTask(4,  Task_ADC_Current,  1);    // 10ms  电流采样
+CreateTask(5,  Task_ADC_Voltage, 10);    // 100ms 电压采样
+CreateTask(6,  Task_Protect,      1);    // 10ms  超限保护
+CreateTask(8,  Task_Timer,      100);    // 1s    定时启停
+CreateTask(9,  Task_PWM_Mode,   100);    // 1s    PWM 模式步进
+CreateTask(10, Task_SoftRamp,     5);    // 50ms  缓启动/缓关断</code></pre>
+
+    <h3 class="sub-title">3.4 开机流程</h3>
+    <ul class="feature-list">
+      <li>系统时钟切换到 48MHz（HSI 不分频）</li>
+      <li>Flash 配置读等待（保证掉电保存可靠）</li>
+      <li>LCD / CH224A / PWM / ADC / 电流零点校准 / 设定值加载</li>
+      <li>注册任务，BTIM2 启动，进入主循环</li>
+    </ul>
+  </section>
+
+  <!-- ================= 4. 核心模块详解 ================= -->
+  <section class="section" id="sec4">
+    <h2 class="sec-title"><span class="sec-num">04</span>核心模块详解</h2>
+
+    <h3 class="sub-title">4.1 PWM 六模式算法（Task_PWM_Mode）</h3>
+    <p class="body-text">每个模式每秒（1 tick=1s）步进 1 个占空比百分点，通过公共步进器 current_pwm 累积并写入目标。FIXED 为恒定占空比；RAMP 为爬升→顶平台→下降循环；UP 从 min 渐变增大到 max；DOWN 从 max 渐变减小到 min；UPDN 为 min→max→min 往返并带平台。</p>
+    <pre><code class="language-c">// driver_board.c：Task_PWM_Mode 模式目标计算（节选）
+switch (g_pwm_mode) {
+case PWM_MODE_FIXED:
+    target = (int16_t)g_value;
+    break;
+
+case PWM_MODE_RAMP: {
+    /* Phase1(ramp_time):目标=最大  Phase2(hold_time):目标=最大
+       Phase3(ramp_time):目标=基础 */
+    uint32_t ramp_s = (uint32_t)g_mode_ramp_time;
+    uint32_t hold_s = (uint32_t)g_mode_hold_time;
+    if (ramp_s < 1) ramp_s = 1;
+    uint32_t cycle = ramp_s + hold_s + ramp_s;
+    uint32_t pos   = (pwm_tick - 1) % cycle;
+    if (pos < ramp_s + hold_s)
+        target = (int16_t)g_mode_target_pwm;
+    else
+        target = (int16_t)g_mode_base_pwm;
+    break;
+}
+
+case PWM_MODE_UPDOWN: {
+    /* min→max(平台)→min(平台) 循环 */
+    uint32_t range  = (uint32_t)(g_mode_target_pwm - g_mode_base_pwm);
+    if (range < 1) range = 1;
+    uint32_t ramp_t = range * (uint32_t)g_mode_step_interval;
+    uint32_t cycle  = ramp_t + g_mode_up_hold + ramp_t + g_mode_down_hold;
+    uint32_t pos    = (pwm_tick - 1) % cycle;
+    if (pos < ramp_t + g_mode_up_hold)
+        target = (int16_t)g_mode_target_pwm;  /* 上行 + 顶平台 */
+    else
+        target = (int16_t)g_mode_base_pwm;    /* 下行 + 底平台 */
+    break;
+}
+default:
+    target = (int16_t)g_value;
+    break;
+}</code></pre>
+
+    <h3 class="sub-title">4.2 RND 随机三角波（「微风拂面」模式）</h3>
+    <p class="body-text">RND 模式峰谷在全局 [g_pwm_min, g_pwm_max] 内随机漂移，斜率固定 1%/s。采用 LFSR 三段式 xorshift 伪随机，并以真实 ADC 电流和系统 tick 扰动种子；到峰反向随机新谷、到谷反向随机新峰，实现<b>「自然但不重复」</b>的随机变化。</p>
+    <div class="highlight-note">💡 该模式被命名为「微风拂面」——电机的转速像被一阵风轻柔地吹过，时而轻快、时而放缓，自然且柔和。</div>
+    <pre><code class="language-c">// driver_board.c：PWM_MODE_RANDOM 随机三角波
+case PWM_MODE_RANDOM: {
+    static uint16_t rnd_state = 0xABCD;  /* LFSR 种子 */
+    static uint16_t rnd_min = 0, rnd_max = 0;  /* 当前谷/峰 */
+    static int8_t   rnd_dir = 1;         /* +1=升 -1=降 */
+
+    uint16_t lo = (uint16_t)g_pwm_min;
+    uint16_t hi = (uint16_t)g_pwm_max;
+    if (hi <= lo) hi = lo + 1;
+
+    /* 用真实 ADC 电流与 tick 扰动种子，避免每次上电序列完全一致 */
+    rnd_state ^= (uint16_t)g_adc_current_raw;
+    rnd_state ^= (uint16_t)pwm_tick;
+#define RND_NEXT() (rnd_state ^= (rnd_state << 13), rnd_state ^= (rnd_state >> 7), \
+                    rnd_state ^= (rnd_state << 17), (uint32_t)rnd_state)
+
+    if (rnd_min == 0 && rnd_max == 0) {  /* 首次运行：初始化一对峰谷 */
+        rnd_min = lo + (uint16_t)(RND_NEXT() % ((hi - lo) / 2 + 1));
+        rnd_max = hi - (uint16_t)(RND_NEXT() % ((hi - lo) / 2 + 1));
+        if (rnd_max <= rnd_min) rnd_max = rnd_min + 1;
+        current_pwm = (int16_t)rnd_min;
+    }
+
+    if (rnd_dir == 1 && current_pwm >= (int16_t)rnd_max) {
+        rnd_dir = -1;
+        rnd_min = (rnd_max > lo + 1)
+                  ? lo + (uint16_t)(RND_NEXT() % (rnd_max - lo)) : lo;
+    } else if (rnd_dir == -1 && current_pwm <= (int16_t)rnd_min) {
+        rnd_dir = 1;
+        rnd_max = (rnd_min < hi - 1)
+                  ? rnd_min + 1 + (uint16_t)(RND_NEXT() % (hi - rnd_min)) : hi;
+    }
+
+    current_pwm += rnd_dir;              /* 固定 ±1%/s */
+    if (current_pwm < (int16_t)lo) current_pwm = (int16_t)lo;
+    if (current_pwm > (int16_t)hi) current_pwm = (int16_t)hi;
+    target = current_pwm;
+    break;
+}</code></pre>
+
+    <h3 class="sub-title">4.3 缓启动/缓关断（Task_SoftRamp）</h3>
+    <p class="body-text">启动时 SoftStart_Motor 先通电，从 0 按 100 步（50ms/步）匀速升至目标，避免电流冲击；停止时 SoftStop_Motor 从当前值匀降至 0 再断电。保护停机走 ImmediateStop_Motor 快速切断。</p>
+    <pre><code class="language-c">// driver_board.c：Task_SoftRamp 缓启动（节选）
+int Task_SoftRamp(void *param)
+{
+    if (g_soft_ramp == 0) return 5;
+
+    if (g_soft_ramp == 1) {                     /* 缓启中 */
+        g_ramp_duty += g_ramp_step;
+        if (g_ramp_duty >= g_ramp_target) {
+            g_ramp_duty  = g_ramp_target;
+            g_soft_ramp  = 0;
+        }
+        g_value = (uint8_t)(g_ramp_duty / 10);  /* 更新显示值 */
+        Set_PWM_Duty(g_ramp_duty);
+    }
+    return 5;                                   /* 50ms 后再执行 */
+}</code></pre>
+
+    <h3 class="sub-title">4.4 ADC 采样与保护（Task_Protect）</h3>
+    <p class="body-text">双通道序列转换，电压 42clk、电流 12clk 采样时间；电流连读求平均抑制 PWM 斩波噪声。实时电压 &gt; Vmax 或电流 &gt; Imax 时立即切断并置超限标志。</p>
+    <pre><code class="language-c">// driver_board.c：Task_Protect 超限保护（每 10ms 检查）
+int Task_Protect(void *param)
+{
+    (void)param;
+    if (g_run_flag) {
+        float v = ADC_GetVoltage_V();
+        float i = g_adc_current_raw * 3.3f / 4096.0f / CURR_V_PER_A * 1000.0f - CURR_OFFSET_MA;
+        if (i < 0) i = 0;
+        if (v > g_volt_protect || i > g_curr_max) {
+            g_run_flag = 0;
+            g_value = (g_pwm_mode != PWM_MODE_FIXED) ? g_pwm_min : g_value;
+            ImmediateStop_Motor();              /* 超限保护 → 立即切断 */
+            g_over_flag = 1;
+            g_timer_state = 0;
+        }
+    }
+    return 1;                                   /* 10ms 后再次执行 */
+}</code></pre>
+
+    <h3 class="sub-title">4.5 红外解码与学习（ir_remote.c）</h3>
+    <ul class="feature-list">
+      <li>NEC 协议：PB05 双边沿 EXTI 中断 + BTIM1（750kHz）测脉冲宽度</li>
+      <li>支持单击/双击/长按连发（重复码）识别</li>
+      <li>学习功能：可将任意遥控器按键录制并映射到 9 个功能槽，映射掉电保存</li>
+    </ul>
+
+    <h3 class="sub-title">4.6 掉电保存（Flash）</h3>
+    <p class="body-text">Settings_Load / Settings_Save 读写全部设定值（电流上限、PWM 限值/极性、电压、红外映射、保护上限），并兼容旧版本格式迁移。</p>
+  </section>
+
+  <!-- ================= 5. 调试与优化 ================= -->
+  <section class="section" id="sec5">
+    <h2 class="sec-title"><span class="sec-num">05</span>调试与优化</h2>
+
+    <h3 class="sub-title">5.1 关键问题排查</h3>
+    <div class="table-wrap">
+    <table class="report-table">
+      <thead><tr><th>问题</th><th>现象</th><th>根因与对策</th></tr></thead>
+      <tbody>
+        <tr><td>系统时钟慢 12 倍</td><td>PWM 仅 83Hz、节拍 120ms</td><td>SystemInit 只加载 Trim 未切 HSI 分频，实际仅 4MHz；改为 SYSCTRL_HSI_Enable(DIV1)</td></tr>
+        <tr><td>Flash 掉电保存失败</td><td>显示 SAVE FAIL</td><td>未使能 Flash 时钟与读等待，写入被保护；FLASH_SetLatency(2) 解决</td></tr>
+        <tr><td>上电误入设置页</td><td>开机毛刺触发按键</td><td>用 g_sys_ready 标志 + 延时消抖</td></tr>
+        <tr><td>电压读数偏差</td><td>5V 显示 5.27V</td><td>分压电阻标称值偏差；采用实测标定系数，多处换算需统一</td></tr>
+        <tr><td>电流芯片未装</td><td>引脚悬空读数异常</td><td>需下拉或临时屏蔽过流比较，防止误触发</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 class="sub-title">5.2 优化措施</h3>
+    <ul class="feature-list">
+      <li>按键处理移入 10ms 定时中断，独立于任务队列，保证 10ms 精确节拍</li>
+      <li>电流多拍平均，平滑 PWM 斩波噪声，避免瞬时峰值误触发保护</li>
+      <li>__WFI() 低功耗等待，空闲时降低功耗</li>
+      <li>模块化分层：驱动与业务解耦，换件只改头文件参数</li>
+    </ul>
+  </section>
+
+  <!-- ================= 6. 测试结果 ================= -->
+  <section class="section" id="sec6">
+    <h2 class="sec-title"><span class="sec-num">06</span>测试结果与展示</h2>
+
+    <h3 class="sub-title">6.1 功能测试</h3>
+    <div class="table-wrap">
+    <table class="report-table">
+      <thead><tr><th>测试项</th><th>预期</th><th>结果</th></tr></thead>
+      <tbody>
+        <tr><td>PWM 六模式切换</td><td>各模式占空比按设定变化</td><td class="pass">通过</td></tr>
+        <tr><td>RND 随机三角波</td><td>峰谷随机、电机忽快忽慢</td><td class="pass">通过</td></tr>
+        <tr><td>PD 诱骗调压</td><td>5/9/12/15/20V 及 PPS</td><td class="pass">通过</td></tr>
+        <tr><td>红外遥控+学习</td><td>映射自定义按键</td><td class="pass">通过</td></tr>
+        <tr><td>过压/过流保护</td><td>超限自动停机</td><td class="pass">通过</td></tr>
+        <tr><td>缓启动/缓关断</td><td>5 秒匀速升降</td><td class="pass">通过</td></tr>
+        <tr><td>定时启停</td><td>按设定循环</td><td class="pass">通过</td></tr>
+        <tr><td>掉电保存</td><td>重启后参数保持</td><td class="pass">通过</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 class="sub-title">6.2 实测数据</h3>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-val">20kHz</div><div class="stat-label">PWM 频率</div></div>
+      <div class="stat-card"><div class="stat-val">±1%</div><div class="stat-label">电压精度</div></div>
+      <div class="stat-card"><div class="stat-val">2.64A</div><div class="stat-label">电流满量程</div></div>
+      <div class="stat-card"><div class="stat-val">48MHz</div><div class="stat-label">主频</div></div>
+    </div>
+  </section>
+
+  <!-- ================= 7. 总结与展望 ================= -->
+  <section class="section" id="sec7">
+    <h2 class="sec-title"><span class="sec-num">07</span>总结与展望</h2>
+
+    <h3 class="sub-title">7.1 总结</h3>
+    <p class="body-text">本项目在单颗 CW32L010（48MHz，无 RTOS）上完成了电机 PWM 控制、PD 可调电源、红外学习、实时保护、LCD 界面、定时与缓动等完整功能，验证了国产低成本 MCU 的综合工程能力。通过精简的裸机调度器 + 多外设协同，实现了稳定、可维护的软硬件系统。</p>
+
+    <h3 class="sub-title">7.2 项目亮点</h3>
+    <div class="highlights-grid">
+      <div class="hl-card"><div class="hl-icon">🎯</div><div class="hl-title">低成本高集成</div><div class="hl-desc">单芯片承载完整产品功能</div></div>
+      <div class="hl-card"><div class="hl-icon">🌬️</div><div class="hl-title">「微风拂面」</div><div class="hl-desc">随机三角波，峰谷随机 + 自然化</div></div>
+      <div class="hl-card"><div class="hl-icon">🔌</div><div class="hl-title">PD 诱骗电源</div><div class="hl-desc">复用快充头，扩展性强</div></div>
+      <div class="hl-card"><div class="hl-icon">📡</div><div class="hl-title">红外学习</div><div class="hl-desc">良好的人机交互可定制性</div></div>
+    </div>
+
+    <h3 class="sub-title">7.3 展望</h3>
+    <ul class="feature-list">
+      <li>增加闭环转速/电流环，实现恒速或恒流控制</li>
+      <li>引入 RTOS（如 FreeRTOS）以承载更复杂任务</li>
+      <li>增加 WiFi/蓝牙远程控制与数据上云</li>
+      <li>优化 UI，支持曲线实时绘制 PWM 波形</li>
+      <li>完善量产级的 EMC/热设计</li>
+    </ul>
+  </section>
+
+  <footer class="page-footer">
+    CW32L010 智能 PWM 电机控制器 · 技术报告 · 2026
+  </footer>
+</main>
+
+<script>
+  // 代码高亮
+  document.querySelectorAll('pre code').forEach((el) => {
+    hljs.highlightElement(el);
+  });
+
+  // 滚动高亮当前目录项
+  const navItems = document.querySelectorAll('.nav-item');
+  const sections = document.querySelectorAll('.section');
+  window.addEventListener('scroll', () => {
+    let current = sections[0].id;
+    sections.forEach((sec) => {
+      if (window.scrollY >= sec.offsetTop - 100) current = sec.id;
+    });
+    navItems.forEach((item) => {
+      item.classList.toggle('active', item.getAttribute('href') === '#' + current);
+    });
+  });
+</script>
+</body>
+</html>

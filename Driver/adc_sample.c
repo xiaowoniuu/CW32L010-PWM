@@ -3,10 +3,10 @@
  * @brief CW32L010 ADC 采样 + 电机电源控制 实现
  *
  * 硬件参数：
- *   电流通道：40mΩ 采样电阻 → INA180A1(20x) → PA04
- *     Vout = I × 0.04 × 20 = I × 0.8
- *   电压通道：100kΩ + 15kΩ 分压 → PA03
- *     Vout = Vin × 15/115
+ *   电流通道：20mΩ 采样电阻 → INA180A2(50x) → PA04
+ *     Vout = I × 0.02 × 50 = I × 1.0
+ *   电压通道：100kΩ + 20kΩ + 13.3kΩ分压 → PA03
+ *     Vout = Vin × 33.3/133.3
  */
 
 #include "adc_sample.h"
@@ -35,20 +35,20 @@ void Motor_Power_Init(void)
     GPIO_InitStruct.IT   = GPIO_IT_NONE;
     GPIO_Init(CW_GPIOA, &GPIO_InitStruct);
 
-    /* 初始状态：低电平，电机断电 */
+    /* 初始状态：低电平 → NPN截止 → PMOS关断 → 电机断电（安全） */
     GPIO_WritePin(CW_GPIOA, GPIO_PIN_2, GPIO_Pin_RESET);
     motor_power_state = 0;
 }
 
 void Motor_Power_On(void)
 {
-    GPIO_WritePin(CW_GPIOA, GPIO_PIN_2, GPIO_Pin_SET);
+    GPIO_WritePin(CW_GPIOA, GPIO_PIN_2, GPIO_Pin_SET);    /* HIGH → NPN导通 → PMOS导通 → 电机通电 */
     motor_power_state = 1;
 }
 
 void Motor_Power_Off(void)
 {
-    GPIO_WritePin(CW_GPIOA, GPIO_PIN_2, GPIO_Pin_RESET);
+    GPIO_WritePin(CW_GPIOA, GPIO_PIN_2, GPIO_Pin_RESET);  /* LOW  → NPN截止 → PMOS关断 → 电机断电 */
     motor_power_state = 0;
 }
 
@@ -137,13 +137,75 @@ uint16_t ADC_GetVoltageRaw(void)
 }
 
 /**
- * @brief 读取电流通道（PA04, SQRCH1）原始值
+ * @brief 读取电流通道（PA04, SQRCH1）原始值（单点瞬时值）
+ *
+ * 连续转换模式下单点读到的是任意相位瞬时电流；
+ * 显示/保护建议用 ADC_GetCurrentRawAvg() 做多次平均以消除噪声。
  */
 uint16_t ADC_GetCurrentRaw(void)
 {
     uint16_t value;
     ADC_GetSqr1Result(&value);    /* SQRCH1 → RESULT1 */
     return value;
+}
+
+/* 零点偏移（电机断电时的电流 ADC 原始值），开机校准得到，换算时扣除 */
+static uint16_t g_curr_zero_raw = 0;
+
+/**
+ * @brief 连读 n 次电流通道原始值并求平均
+ *
+ * 连续转换模式下 ADC 以 ~153kHz 自由连转，逐次采样落在不同 PWM 相位；
+ *   每次循环：先清 EOS 标志 → 等下一轮双通道序列(电压+电流)完成 → 读电流结果。
+ *   连读 n=128 ≈ 0.83ms，覆盖多个 PWM 周期，时间平均可平滑掉斩波相位方差与噪声。
+ *
+ * 返回值已扣除开机零点偏移 g_curr_zero_raw（负数钳为 0）。
+ */
+uint16_t ADC_GetCurrentRawAvg(uint16_t n)
+{
+    if (n == 0) n = 1;
+    uint32_t sum = 0;
+    for (uint16_t k = 0; k < n; k++) {
+        CW_ADC->ICR = ADC_IT_EOS;                     /* 清上次 EOS，准备等本次 */
+        while ((CW_ADC->ISR & ADC_IT_EOS) == 0);      /* 等本轮双通道序列完成 */
+        uint16_t v;
+        ADC_GetSqr1Result(&v);                        /* 读电流通道最新结果 */
+        sum += v;
+    }
+    uint16_t avg = (uint16_t)(sum / n);
+    if (avg > g_curr_zero_raw)
+        return avg - g_curr_zero_raw;
+    return 0;
+}
+
+/**
+ * @brief 开机零点校准（电机必须处于断电状态调用）
+ * 连读 256 次求平均作为零点偏移，消除 INA180 失调 / 偏置带来的恒定误差。
+ */
+void ADC_Current_Calibrate(void)
+{
+    g_curr_zero_raw = ADC_GetCurrentRawAvg(256);
+}
+
+/**
+ * @brief 运行时零点跟踪（电机断电时周期性调用）
+ *
+ * 使用与 ADC_GetCurrentRawAvg 相同的忙等采样流程，但不扣除 g_curr_zero_raw，
+ * 而是直接把平均值写入 g_curr_zero_raw，用于补偿温漂 / 共模漂移导致的零点偏移。
+ * 连读 128 次，约 0.83ms。
+ */
+void ADC_TrackZero(void)
+{
+    uint16_t n = 128;
+    uint32_t sum = 0;
+    for (uint16_t k = 0; k < n; k++) {
+        CW_ADC->ICR = ADC_IT_EOS;
+        while ((CW_ADC->ISR & ADC_IT_EOS) == 0);
+        uint16_t v;
+        ADC_GetSqr1Result(&v);
+        sum += v;
+    }
+    g_curr_zero_raw = (uint16_t)(sum / n);
 }
 
 /* ============================================================================
@@ -153,26 +215,27 @@ uint16_t ADC_GetCurrentRaw(void)
 /**
  * @brief 获取输入电压 (V)
  *
- * 分压比：Vin × 15/(100+15) = Vin × 0.1304
- * Vin = Vpin / 0.1304 = Vpin × 115/15
+ * 分压比：Vin ×34.8/(100.0+34.8) = Vin × 0.2582
+ * Vin = Vpin / 0.2582 = Vpin × 134.8/34.8
  */
 float ADC_GetVoltage_V(void)
 {
     uint16_t raw = ADC_GetVoltageRaw();
     float vpin = raw * 3.3f / 4096.0f;
-    return vpin * 115.0f / 15.0f;
+    return vpin * 133.7f / 34.8f;
 }
 
 /**
  * @brief 获取负载电流 (mA)
  *
- * Vout = I × 0.04Ω × 20 = I × 0.8
- * I = Vout / 0.8
- * I(mA) = Vout / 0.8 × 1000
+ * Vout = I × 0.02Ω × 50 = I × 1.0
+ * I = Vout / 1.0
+ * I(mA) = Vout / 1.0 × 1000
  */
 float ADC_GetCurrent_mA(void)
 {
     uint16_t raw = ADC_GetCurrentRaw();
     float vpin = raw * 3.3f / 4096.0f;
-    return vpin / 0.8f * 1000.0f;
+    float ma = vpin / CURR_V_PER_A * 1000.0f - CURR_OFFSET_MA;
+    return (ma > 0) ? ma : 0;
 }

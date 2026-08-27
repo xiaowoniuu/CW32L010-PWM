@@ -3,57 +3,57 @@
 
 #include <stdint.h>
 
-// °´¼üÊıÁ¿ÅäÖÃ£¨¸ù¾İÊµ¼ÊĞèÒªĞŞ¸Ä£©
-#define KEY_NUM 4     // ¼ÙÉèÓĞ4¸ö°´¼ü
+// æŒ‰é”®æ•°é‡é…ç½®ï¼ˆæ ¹æ®å®é™…éœ€è¦ä¿®æ”¹ï¼‰
+#define KEY_NUM 4     // å‡è®¾æœ‰4ä¸ªæŒ‰é”®
 
-// °´¼üÊÂ¼ş¶¨Òå
+// æŒ‰é”®äº‹ä»¶å®šä¹‰
 typedef enum {
-    KEY_EVENT_NONE = 0x00,     // ÎŞÊÂ¼ş
-    KEY_EVENT_CLICK = 0x01,    // µ¥»÷
-    KEY_EVENT_DOUBLE = 0x02,   // Ë«»÷
-    KEY_EVENT_LONG = 0x04,     // ³¤°´
-    KEY_EVENT_REPEAT = 0x08,   // ³¤°´ÖØ¸´´¥·¢
-    KEY_EVENT_MULTI = 0x10,    // N´Î°´¼ü£¨ãĞÖµ¡İ3Ê±´¥·¢£¬ÓÉ Key_SetMultiClick ÅäÖÃ£©
+    KEY_EVENT_NONE = 0x00,     // æ— äº‹ä»¶
+    KEY_EVENT_CLICK = 0x01,    // å•å‡»
+    KEY_EVENT_DOUBLE = 0x02,   // åŒå‡»
+    KEY_EVENT_LONG = 0x04,     // é•¿æŒ‰
+    KEY_EVENT_REPEAT = 0x08,   // é•¿æŒ‰é‡å¤è§¦å‘
+    KEY_EVENT_MULTI = 0x10,    // Næ¬¡æŒ‰é”®ï¼ˆé˜ˆå€¼â‰¥3æ—¶è§¦å‘ï¼Œç”± Key_SetMultiClick é…ç½®ï¼‰
 } KEY_EVENT;
 
-// °´¼ü½á¹¹Ìå¶¨Òå
+// æŒ‰é”®ç»“æ„ä½“å®šä¹‰
 typedef struct {
-    // ×´Ì¬»úÏà¹Ø
-    uint8_t state;            // µ±Ç°×´Ì¬ (S0-S4)
+    // çŠ¶æ€æœºç›¸å…³
+    uint8_t state;            // å½“å‰çŠ¶æ€ (S0-S4)
     
-    // ¶¨Ê±Æ÷Ïà¹Ø
-    uint16_t long_timer;      // ³¤°´¼ÆÊ±Æ÷
-    uint16_t double_timer;    // Ë«»÷¼ä¸ô¼ÆÊ±Æ÷
-    uint16_t repeat_timer;    // ³¤°´ÖØ¸´¼ÆÊ±Æ÷
+    // å®šæ—¶å™¨ç›¸å…³
+    uint16_t long_timer;      // é•¿æŒ‰è®¡æ—¶å™¨
+    uint16_t double_timer;    // åŒå‡»é—´éš”è®¡æ—¶å™¨
+    uint16_t repeat_timer;    // é•¿æŒ‰é‡å¤è®¡æ—¶å™¨
     
-    // ÊÂ¼ş±êÖ¾
-    uint8_t event;            // °´¼üÊÂ¼ş
+    // äº‹ä»¶æ ‡å¿—
+    uint8_t event;            // æŒ‰é”®äº‹ä»¶
     
-    // °´¼üIOÏà¹Ø
-    uint8_t (*read_pin)(void); // ¶ÁÈ¡°´¼üµçÆ½µÄº¯ÊıÖ¸Õë
-    uint8_t active_level;     // ÓĞĞ§µçÆ½ (0:µÍµçÆ½ÓĞĞ§, 1:¸ßµçÆ½ÓĞĞ§)
+    // æŒ‰é”®IOç›¸å…³
+    uint8_t (*read_pin)(void); // è¯»å–æŒ‰é”®ç”µå¹³çš„å‡½æ•°æŒ‡é’ˆ
+    uint8_t active_level;     // æœ‰æ•ˆç”µå¹³ (0:ä½ç”µå¹³æœ‰æ•ˆ, 1:é«˜ç”µå¹³æœ‰æ•ˆ)
     
-    // ÅäÖÃ²ÎÊı
-    uint16_t long_press_time;   // ³¤°´ÅĞ¶¨Ê±¼ä (µ¥Î»: É¨ÃèÖÜÆÚ)
-    uint16_t double_click_time; // Ë«»÷¼ä¸ôÊ±¼ä£¨µ± multi_click_thr=0 Ê±ÉúĞ§£©
-    uint16_t repeat_time;       // ³¤°´ÖØ¸´´¥·¢Ê±¼ä
+    // é…ç½®å‚æ•°
+    uint16_t long_press_time;   // é•¿æŒ‰åˆ¤å®šæ—¶é—´ (å•ä½: æ‰«æå‘¨æœŸ)
+    uint16_t double_click_time; // åŒå‡»é—´éš”æ—¶é—´ï¼ˆå½“ multi_click_thr=0 æ—¶ç”Ÿæ•ˆï¼‰
+    uint16_t repeat_time;       // é•¿æŒ‰é‡å¤è§¦å‘æ—¶é—´
 
-    // N´Î°´¼üÏà¹Ø£¨·º»¯Ë«»÷£¬Ö§³Ö 2~255 ´ÎÁ¬»÷£©
-    uint8_t  multi_click_thr;   // ãĞÖµ£º0=½ûÓÃ£¨Ê¹ÓÃÔ­ÓĞË«»÷£©, 2=Ë«»÷, 7=ÆßÁ¬»÷...
-    uint8_t  multi_click_cnt;   // µ±Ç°ÒÑ°´¼ÆÊı
-    uint16_t multi_click_time;  // Á¬»÷¼ä¸ô³¬Ê± (µ¥Î»: É¨ÃèÖÜÆÚ)
+    // Næ¬¡æŒ‰é”®ç›¸å…³ï¼ˆæ³›åŒ–åŒå‡»ï¼Œæ”¯æŒ 2~255 æ¬¡è¿å‡»ï¼‰
+    uint8_t  multi_click_thr;   // é˜ˆå€¼ï¼š0=ç¦ç”¨ï¼ˆä½¿ç”¨åŸæœ‰åŒå‡»ï¼‰, 2=åŒå‡», 7=ä¸ƒè¿å‡»...
+    uint8_t  multi_click_cnt;   // å½“å‰å·²æŒ‰è®¡æ•°
+    uint16_t multi_click_time;  // è¿å‡»é—´éš”è¶…æ—¶ (å•ä½: æ‰«æå‘¨æœŸ)
 } Key_TypeDef;
 
-// °´¼üÅäÖÃºê
-#define KEY_SCAN_PERIOD    10    // É¨ÃèÖÜÆÚ10ms
-#define LONG_PRESS_MS      1000  // ³¤°´Ê±¼ä1000ms
-#define DOUBLE_CLICK_MS    300   // Ë«»÷¼ä¸ô300ms
-#define REPEAT_TIME_MS     200   // ³¤°´ÖØ¸´´¥·¢¼ä¸ô200ms
-#define MULTI_CLICK_MS     250   // N´ÎÁ¬»÷¼ä¸ô³¬Ê±£¨Ä¬ÈÏ£©
+// æŒ‰é”®é…ç½®å®
+#define KEY_SCAN_PERIOD    10    // æ‰«æå‘¨æœŸ10ms
+#define LONG_PRESS_MS      400   // æŒ‰ä½ 0.4s å³è¿›å…¥è¿å‘
+#define DOUBLE_CLICK_MS    30    // å•å‡»ç¡®è®¤å»¶æ—¶30msï¼ˆæœ¬é¡¹ç›®ä¸ç”¨åŒå‡»ï¼Œç¼©çŸ­æå‡å“åº”ï¼‰
+#define REPEAT_TIME_MS     80    // è¿å‘é—´éš”80msï¼ˆé…åˆæ­¥è¿›1æ›´è·Ÿæ‰‹ï¼‰
+#define MULTI_CLICK_MS     250   // Næ¬¡è¿å‡»é—´éš”è¶…æ—¶ï¼ˆé»˜è®¤ï¼‰
 
-// Íâ²¿½Ó¿Úº¯Êı
+// å¤–éƒ¨æ¥å£å‡½æ•°
 void Key_Init(void);
-void Key_Scan_Task(void);  // 10ms ¶¨Ê±É¨ÃèÈÎÎñ
+void Key_Scan_Task(void);  // 10ms å®šæ—¶æ‰«æä»»åŠ¡
 uint8_t Key_GetEvent(uint8_t key_id);
 void Key_ClearEvent(uint8_t key_id);
 void Key_Config(uint8_t key_id, uint8_t (*read_func)(void), uint8_t active_level);
@@ -63,15 +63,22 @@ void Key_SetMultiClick(uint8_t key_id, uint8_t thr, uint16_t timeout_ms);
 uint8_t Key_GetMultiClickThr(uint8_t key_id);
 
 /**
- * @brief °´¼üÅäÖÃÊ¾Àı£¨ÔÚ main.c ÖĞÊµÏÖ£©
- * @note ÒÔÏÂÎªÊ¾Àıº¯Êı£¬Ğè¸ù¾İÊµ¼ÊÓ²¼şĞŞ¸Ä GPIO ¶Ë¿ÚºÍÒı½Å
+ * @brief æ³¨å…¥è™šæ‹ŸæŒ‰é”®äº‹ä»¶ï¼ˆä¾›çº¢å¤–è§£ç ç­‰æ¨¡å—ä½¿ç”¨ï¼‰
+ * @param key_id æŒ‰é”®ID
+ * @param ev è¦æ³¨å…¥çš„äº‹ä»¶ï¼ˆä½æˆ–ï¼Œå¦‚ KEY_EVENT_CLICK | KEY_EVENT_LONGï¼‰
+ */
+void Key_InjectEvent(uint8_t key_id, uint8_t ev);
+
+/**
+ * @brief æŒ‰é”®é…ç½®ç¤ºä¾‹ï¼ˆåœ¨ main.c ä¸­å®ç°ï¼‰
+ * @note ä»¥ä¸‹ä¸ºç¤ºä¾‹å‡½æ•°ï¼Œéœ€æ ¹æ®å®é™…ç¡¬ä»¶ä¿®æ”¹ GPIO ç«¯å£å’Œå¼•è„š
  * 
- * // °´¼ü1 ¶ÁÈ¡º¯Êı£¨¼ÙÉè PA0 Îª°´¼ü1£¬µÍµçÆ½ÓĞĞ§£©
+ * // æŒ‰é”®1 è¯»å–å‡½æ•°ï¼ˆå‡è®¾ PA0 ä¸ºæŒ‰é”®1ï¼Œä½ç”µå¹³æœ‰æ•ˆï¼‰
  * uint8_t Read_Key1_GPIO(void) {
  *     return GPIO_ReadPin(CW_GPIOA, GPIO_PIN_0);
  * }
  * 
- * // ÔÚ main() ÖĞµ÷ÓÃ£º
- * Key_Config(0, Read_Key1_GPIO, 0);  // °´¼üID=0£¬µÍµçÆ½ÓĞĞ§
+ * // åœ¨ main() ä¸­è°ƒç”¨ï¼š
+ * Key_Config(0, Read_Key1_GPIO, 0);  // æŒ‰é”®ID=0ï¼Œä½ç”µå¹³æœ‰æ•ˆ
  */
 #endif

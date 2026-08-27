@@ -11,37 +11,39 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-// ÆÁÄ»³ß´ç¶¨Òå - ¸ù¾İÍ¼Æ¬ĞÅÏ¢
+// å±å¹•å°ºå¯¸å®šä¹‰ - æ ¹æ®å›¾ç‰‡ä¿¡æ¯
 #define LCD_WIDTH   128
 #define LCD_HEIGHT  64
 #define LCD_PAGES   (LCD_HEIGHT / 8)
 
-// ÑÕÉ«¶¨Òå
+// é¢œè‰²å®šä¹‰
 #define COLOR_BLACK 1
 #define COLOR_WHITE 0
 
-// Òı½Å·ÖÅä£¨Ó²¼şSPI£¬CW32L010£©
-// PB00 = SCK  (SPI1Ó²¼şSCK£¬AF3¸´ÓÃ)
-// PB01 = D/C  (GPIOÈí¼ş¿ØÖÆ)
-// PB02 = RST  (GPIOÈí¼ş¿ØÖÆ)
-// PB03 = MOSI (SPI1Ó²¼şMOSI£¬AF3¸´ÓÃ)
-// PA06 = CS   (GPIOÈí¼ş¿ØÖÆ)
-#define LCD_CS_PORT    CW_GPIOA
-#define LCD_CS_PIN     GPIO_PIN_6    // CSÒı½Å (PA06)
+// å¼•è„šåˆ†é…ï¼ˆç¡¬ä»¶SPIï¼ŒCW32L010ï¼‰
+// PB00 = SCK  (SPI1ç¡¬ä»¶SCKï¼ŒAF3å¤ç”¨)
+// PB01 = D/C  (GPIOè½¯ä»¶æ§åˆ¶)
+// PB02 = RST  (GPIOè½¯ä»¶æ§åˆ¶)
+// PB03 = MOSI (SPI1ç¡¬ä»¶MOSIï¼ŒAF3å¤ç”¨)
+// PA06 = CS   (ç¡¬ä»¶ç›´æ¥æ‹‰ä½ï¼Œä¸å†è½¯ä»¶æ§åˆ¶ â€” é‡Šæ”¾ç»™ I2C1_SCL)
+
+// CS ç”±ç¡¬ä»¶ç›´æ¥æ‹‰ä½ï¼ˆPA06 å·²é‡Šæ”¾ä¸º I2C1_SCLï¼‰ï¼Œä»¥ä¸‹å®ä¸ºç©ºæ“ä½œ
+#define LCD_CS_LOW()     do {} while(0)
+#define LCD_CS_HIGH()    do {} while(0)
 
 #define LCD_RST_PORT   CW_GPIOB
-#define LCD_RST_PIN    GPIO_PIN_2    // RSTÒı½Å (PB02)
+#define LCD_RST_PIN    GPIO_PIN_2    // RSTå¼•è„š (PB02)
 
-#define LCD_DC_PORT    CW_GPIOB      // D/CÒı½Å
+#define LCD_DC_PORT    CW_GPIOB      // D/Cå¼•è„š
 #define LCD_DC_PIN     GPIO_PIN_1
 
-#define LCD_SCK_PORT   CW_GPIOB      // SCKÒı½Å (PB00£¬Ó²¼şSPI¸´ÓÃ)
+#define LCD_SCK_PORT   CW_GPIOB      // SCKå¼•è„š (PB00ï¼Œç¡¬ä»¶SPIå¤ç”¨)
 #define LCD_SCK_PIN    GPIO_PIN_0
 
-#define LCD_MOSI_PORT  CW_GPIOB      // MOSIÒı½Å (PB03£¬Ó²¼şSPI¸´ÓÃ)
+#define LCD_MOSI_PORT  CW_GPIOB      // MOSIå¼•è„š (PB03ï¼Œç¡¬ä»¶SPIå¤ç”¨)
 #define LCD_MOSI_PIN   GPIO_PIN_3
 
-// Ìí¼Óµ÷ÊÔÖ§³Ö
+// æ·»åŠ è°ƒè¯•æ”¯æŒ
 #define LCD_DEBUG      0
 #if LCD_DEBUG
     #define LCD_DEBUG_MSG(...) printf(__VA_ARGS__)
@@ -49,16 +51,14 @@
     #define LCD_DEBUG_MSG(...)
 #endif
 
-// º¯Êıºê¶¨Òå - CS/RST/DC ÓÉGPIOÈí¼ş¿ØÖÆ
-#define LCD_CS_LOW()     GPIO_WritePin(LCD_CS_PORT, LCD_CS_PIN, GPIO_Pin_RESET)
-#define LCD_CS_HIGH()    GPIO_WritePin(LCD_CS_PORT, LCD_CS_PIN, GPIO_Pin_SET)
+// å‡½æ•°å®å®šä¹‰ - CSç”±ç¡¬ä»¶ç›´æ¥æ‹‰ä½(ç©ºæ“ä½œ); RST/DC ç”±GPIOè½¯ä»¶æ§åˆ¶
 #define LCD_RST_LOW()    GPIO_WritePin(LCD_RST_PORT, LCD_RST_PIN, GPIO_Pin_RESET)
 #define LCD_RST_HIGH()   GPIO_WritePin(LCD_RST_PORT, LCD_RST_PIN, GPIO_Pin_SET)
 #define LCD_DC_LOW()     GPIO_WritePin(LCD_DC_PORT, LCD_DC_PIN, GPIO_Pin_RESET)
 #define LCD_DC_HIGH()    GPIO_WritePin(LCD_DC_PORT, LCD_DC_PIN, GPIO_Pin_SET)
-// SCK(PB00) ºÍ MOSI(PB03) ÓÉÓ²¼şSPI¿ØÖÆ£¬ÎŞĞèGPIOºê
+// SCK(PB00) å’Œ MOSI(PB03) ç”±ç¡¬ä»¶SPIæ§åˆ¶ï¼Œæ— éœ€GPIOå®
 
-// »ù±¾Çı¶¯º¯Êı
+// åŸºæœ¬é©±åŠ¨å‡½æ•°
 void LCD_Init(void);
 void LCD_Reset(void);
 void LCD_Clear(void);
@@ -71,7 +71,7 @@ void LCD_SetPower(bool on);
 void LCD_SetDisplayStartLine(uint8_t line);
 void LCD_SetDisplayReverse(bool reverse);
 
-// »æÍ¼º¯Êı
+// ç»˜å›¾å‡½æ•°
 void LCD_DrawHLine(uint8_t x, uint8_t y, uint8_t w, uint8_t color);
 void LCD_DrawVLine(uint8_t x, uint8_t y, uint8_t h, uint8_t color);
 void LCD_DrawLine(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1, uint8_t color);
@@ -80,28 +80,28 @@ void LCD_FillRectangle(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t color
 void LCD_DrawCircle(uint8_t x0, uint8_t y0, uint8_t r, uint8_t color);
 void LCD_FillCircle(uint8_t x0, uint8_t y0, uint8_t r, uint8_t color);
 
-// ÎÄ±¾ÏÔÊ¾º¯Êı
+// æ–‡æœ¬æ˜¾ç¤ºå‡½æ•°
 void LCD_DrawChar5x7(uint8_t x, uint8_t y, char ch, uint8_t color);
 void LCD_DrawString5x7(uint8_t x, uint8_t y, const char *str, uint8_t color);
 void LCD_DrawChar8x16(uint8_t x, uint8_t y, char ch, uint8_t color);
 void LCD_DrawString8x16(uint8_t x, uint8_t y, const char *str, uint8_t color);
 
-// ºº×ÖÏÔÊ¾º¯Êı
+// æ±‰å­—æ˜¾ç¤ºå‡½æ•°
 void LCD_DrawChinese(uint8_t x, uint8_t y, const uint8_t *font,
                      uint8_t width, uint8_t height, uint8_t color);
 void LCD_DrawChineseString(uint8_t x, uint8_t y, const char *str,
                           const uint8_t *font_lib, uint8_t width,
                           uint8_t height, uint8_t char_count, uint8_t color);
 
-// Í¼ĞÎº¯Êı
+// å›¾å½¢å‡½æ•°
 void LCD_DrawBitmap(uint8_t x, uint8_t y, uint8_t width, uint8_t height,
                    const uint8_t *bitmap, uint8_t color);
 
-// »º³åÇø²Ù×÷
+// ç¼“å†²åŒºæ“ä½œ
 uint8_t* LCD_GetBuffer(void);
 uint32_t LCD_GetBufferSize(void);
 
-// ²âÊÔº¯Êı
+// æµ‹è¯•å‡½æ•°
 void LCD_TestPattern(void);
 void LCD_TestAll(void);
 
